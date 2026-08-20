@@ -5,6 +5,7 @@ import '../models/restaurant_model.dart';
 import '../models/table_model.dart';
 import '../services/restaurant_service.dart';
 import '../services/cloudinary_service.dart';
+import 'package:geolocator/geolocator.dart';
 class RestaurantProvider extends ChangeNotifier {
   final RestaurantService _service = RestaurantService();
 
@@ -16,25 +17,70 @@ class RestaurantProvider extends ChangeNotifier {
   String? _error;
   String _searchQuery = '';
   String _selectedCuisine = '';
+  Position? _currentPosition;
+  bool _nearbyOnly = false;
   String? _currentTableRestaurantId;
 
   StreamSubscription? _restaurantSub;
   StreamSubscription? _tableSub;
 
   List<RestaurantModel> get restaurants {
-    var list = _restaurants;
+    var list = List<RestaurantModel>.from(_restaurants);
+
+    // Search
     if (_searchQuery.isNotEmpty) {
       final q = _searchQuery.toLowerCase();
+
       list = list.where((r) =>
       r.name.toLowerCase().contains(q) ||
           r.cuisine.toLowerCase().contains(q) ||
-          r.address.toLowerCase().contains(q)).toList();
+          r.address.toLowerCase().contains(q))
+          .toList();
     }
+
+    // Cuisine
     if (_selectedCuisine.isNotEmpty) {
       list = list
           .where((r) => r.cuisines.contains(_selectedCuisine))
           .toList();
     }
+
+    // Nearby filter
+    if (_nearbyOnly && _currentPosition != null) {
+      list = list.where((r) {
+        if (r.latitude == null || r.longitude == null) {
+          return false;
+        }
+
+        final distance = Geolocator.distanceBetween(
+          _currentPosition!.latitude,
+          _currentPosition!.longitude,
+          r.latitude!,
+          r.longitude!,
+        );
+
+        return distance <= 20000; // 20 km
+      }).toList();
+
+      list.sort((a, b) {
+        final da = Geolocator.distanceBetween(
+          _currentPosition!.latitude,
+          _currentPosition!.longitude,
+          a.latitude!,
+          a.longitude!,
+        );
+
+        final db = Geolocator.distanceBetween(
+          _currentPosition!.latitude,
+          _currentPosition!.longitude,
+          b.latitude!,
+          b.longitude!,
+        );
+
+        return da.compareTo(db);
+      });
+    }
+
     return list;
   }
 
@@ -45,6 +91,8 @@ class RestaurantProvider extends ChangeNotifier {
   String? get error => _error;
   String get searchQuery => _searchQuery;
   String get selectedCuisine => _selectedCuisine;
+  Position? get currentPosition => _currentPosition;
+  bool get nearbyOnly => _nearbyOnly;
 
   void setSearchQuery(String query) {
     _searchQuery = query;
@@ -55,6 +103,62 @@ class RestaurantProvider extends ChangeNotifier {
     _selectedCuisine = cuisine;
     notifyListeners();
   }
+
+  Future<bool> getCurrentLocation() async {
+    try {
+      debugPrint("STEP 1: Checking location service...");
+
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+
+      debugPrint("Location Service: $serviceEnabled");
+
+      if (!serviceEnabled) {
+        debugPrint("Opening Location Settings");
+        await Geolocator.openLocationSettings();
+        return false;
+      }
+
+      debugPrint("STEP 2: Checking permission...");
+
+      LocationPermission permission =
+      await Geolocator.checkPermission();
+
+      debugPrint("Current Permission: $permission");
+
+      if (permission == LocationPermission.denied) {
+        debugPrint("Requesting Permission...");
+        permission = await Geolocator.requestPermission();
+        debugPrint("Permission After Request: $permission");
+      }
+
+      if (permission == LocationPermission.denied) {
+        debugPrint("User denied permission");
+        return false;
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        debugPrint("Permission denied forever");
+        await Geolocator.openAppSettings();
+        return false;
+      }
+
+      debugPrint("STEP 3: Getting location...");
+
+      _currentPosition = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+
+      debugPrint(
+          "SUCCESS: ${_currentPosition!.latitude}, ${_currentPosition!.longitude}");
+
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint("LOCATION ERROR: $e");
+      return false;
+    }
+  }
+
 
   // ─── CUSTOMER: listen to all active Rajkot restaurants ──
   void listenToRestaurants() {
@@ -257,6 +361,10 @@ class RestaurantProvider extends ChangeNotifier {
 
   Future<List<TableModel>> getTablesOnce(String restaurantId) async {
     return await _service.getTablesOnce(restaurantId);
+  }
+  void toggleNearby(bool value) {
+    _nearbyOnly = value;
+    notifyListeners();
   }
 
   // ─── CLEAR ON LOGOUT ────────────────────────────────────

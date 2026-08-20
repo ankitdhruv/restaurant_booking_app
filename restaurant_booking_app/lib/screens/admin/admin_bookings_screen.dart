@@ -21,7 +21,6 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
   late TabController _tabCtrl;
   String? _selectedRestaurantId;
 
-  // Date filter
   DateTime? _fromDate;
   DateTime? _toDate;
   bool _filterActive = false;
@@ -44,33 +43,39 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
         : all.where((b) => b.status == status).toList();
 
     if (_selectedRestaurantId != null) {
-      list = list.where((b) => b.restaurantId == _selectedRestaurantId).toList();
+      list = list
+          .where((b) => b.restaurantId == _selectedRestaurantId)
+          .toList();
     }
 
     if (_filterActive) {
       if (_fromDate != null) {
         list = list.where((b) {
-          final bd = DateTime(b.bookingDate.year, b.bookingDate.month, b.bookingDate.day);
-          final fd = DateTime(_fromDate!.year, _fromDate!.month, _fromDate!.day);
+          final bd = DateTime(
+              b.bookingDate.year, b.bookingDate.month, b.bookingDate.day);
+          final fd =
+          DateTime(_fromDate!.year, _fromDate!.month, _fromDate!.day);
           return !bd.isBefore(fd);
         }).toList();
       }
       if (_toDate != null) {
         list = list.where((b) {
-          final bd = DateTime(b.bookingDate.year, b.bookingDate.month, b.bookingDate.day);
-          final td = DateTime(_toDate!.year, _toDate!.month, _toDate!.day);
+          final bd = DateTime(
+              b.bookingDate.year, b.bookingDate.month, b.bookingDate.day);
+          final td =
+          DateTime(_toDate!.year, _toDate!.month, _toDate!.day);
           return !bd.isAfter(td);
         }).toList();
       }
     }
-
     return list;
   }
 
   Future<void> _pickFromDate() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _fromDate ?? DateTime.now().subtract(const Duration(days: 30)),
+      initialDate:
+      _fromDate ?? DateTime.now().subtract(const Duration(days: 30)),
       firstDate: DateTime(2024),
       lastDate: DateTime.now().add(const Duration(days: 365)),
       builder: (ctx, child) => _datePickerTheme(ctx, child),
@@ -121,24 +126,35 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
 
   void _setQuickFilter(String range) {
     final now = DateTime.now();
-    DateTime from;
     switch (range) {
       case 'today':
-        from = DateTime(now.year, now.month, now.day);
-        setState(() { _fromDate = from; _toDate = now; _filterActive = true; });
+        final from = DateTime(now.year, now.month, now.day);
+        setState(() {
+          _fromDate = from;
+          _toDate = now;
+          _filterActive = true;
+        });
         break;
       case 'week':
-        from = now.subtract(const Duration(days: 7));
-        setState(() { _fromDate = from; _toDate = now; _filterActive = true; });
+        setState(() {
+          _fromDate = now.subtract(const Duration(days: 7));
+          _toDate = now;
+          _filterActive = true;
+        });
         break;
       case 'month':
-        from = DateTime(now.year, now.month, 1);
-        setState(() { _fromDate = from; _toDate = now; _filterActive = true; });
+        setState(() {
+          _fromDate = DateTime(now.year, now.month, 1);
+          _toDate = now;
+          _filterActive = true;
+        });
         break;
       case 'lastmonth':
-        final firstOfLast = DateTime(now.year, now.month - 1, 1);
-        final lastOfLast = DateTime(now.year, now.month, 0);
-        setState(() { _fromDate = firstOfLast; _toDate = lastOfLast; _filterActive = true; });
+        setState(() {
+          _fromDate = DateTime(now.year, now.month - 1, 1);
+          _toDate = DateTime(now.year, now.month, 0);
+          _filterActive = true;
+        });
         break;
     }
   }
@@ -177,16 +193,9 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
       ),
       body: Column(
         children: [
-          // Active filter banner
           if (_filterActive) _buildFilterBanner(),
-
-          // Restaurant filter chips (if multiple restaurants)
           if (restaurants.length > 1) _buildRestaurantFilter(restaurants),
-
-          // Quick filter row
           _buildQuickFilters(),
-
-          // Bookings list
           Expanded(
             child: Consumer<BookingProvider>(
               builder: (_, bp, __) {
@@ -194,10 +203,23 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
                 return TabBarView(
                   controller: _tabCtrl,
                   children: [
-                    _BookingList(bookings: _applyFilters(all, AppConstants.bookingAccepted)),
-                    _BookingList(bookings: _applyFilters(all, 'all'), showStats: true),
-                    _BookingList(bookings: _applyFilters(all, AppConstants.bookingCancelled)),
-                    _BookingList(bookings: _applyFilters(all, AppConstants.bookingPending), showActions: true),
+                    _BookingList(
+                      bookings: _applyFilters(
+                          all, AppConstants.bookingAccepted),
+                    ),
+                    _BookingList(
+                      bookings: _applyFilters(all, 'all'),
+                      showStats: true,
+                    ),
+                    _BookingList(
+                      bookings: _applyFilters(
+                          all, AppConstants.bookingCancelled),
+                    ),
+                    _BookingList(
+                      bookings: _applyFilters(
+                          all, AppConstants.bookingPending),
+                      showActions: true,
+                    ),
                   ],
                 );
               },
@@ -226,21 +248,21 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
           const Icon(Icons.filter_alt, color: AppTheme.primary, size: 16),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              dateText,
-              style: GoogleFonts.dmSans(color: AppTheme.primary, fontSize: 13),
-            ),
+            child: Text(dateText,
+                style: GoogleFonts.dmSans(
+                    color: AppTheme.primary, fontSize: 13)),
           ),
           GestureDetector(
             onTap: _clearFilters,
-            child: const Icon(Icons.close, color: AppTheme.primary, size: 16),
+            child: const Icon(Icons.close,
+                color: AppTheme.primary, size: 16),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildRestaurantFilter(restaurants) {
+  Widget _buildRestaurantFilter(dynamic restaurants) {
     return Container(
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -248,7 +270,7 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
         scrollDirection: Axis.horizontal,
         children: [
           _chip('All', null),
-          ...restaurants.map((r) => _chip(r.name, r.id)),
+          ...restaurants.map<Widget>((r) => _chip(r.name, r.id)),
         ],
       ),
     );
@@ -266,11 +288,13 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: ListView(
         scrollDirection: Axis.horizontal,
-        children: filters.map((f) => GestureDetector(
+        children: filters
+            .map((f) => GestureDetector(
           onTap: () => _setQuickFilter(f.$2),
           child: Container(
             margin: const EdgeInsets.only(right: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            padding: const EdgeInsets.symmetric(
+                horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
               color: AppTheme.surfaceLight,
               borderRadius: BorderRadius.circular(16),
@@ -278,9 +302,11 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
             ),
             child: Text(f.$1,
                 style: GoogleFonts.dmSans(
-                    color: AppTheme.textSecondary, fontSize: 12)),
+                    color: AppTheme.textSecondary,
+                    fontSize: 12)),
           ),
-        )).toList(),
+        ))
+            .toList(),
       ),
     );
   }
@@ -296,12 +322,15 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
         decoration: BoxDecoration(
           color: selected ? AppTheme.primary : AppTheme.surfaceLight,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? AppTheme.primary : AppTheme.cardBorder),
+          border: Border.all(
+              color: selected ? AppTheme.primary : AppTheme.cardBorder),
         ),
         child: Center(
           child: Text(label,
               style: GoogleFonts.dmSans(
-                  color: selected ? Colors.white : AppTheme.textSecondary,
+                  color: selected
+                      ? Colors.white
+                      : AppTheme.textSecondary,
                   fontSize: 12)),
         ),
       ),
@@ -336,7 +365,8 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
                       Navigator.pop(context);
                     },
                     child: Text('Clear All',
-                        style: GoogleFonts.dmSans(color: AppTheme.error)),
+                        style: GoogleFonts.dmSans(
+                            color: AppTheme.error)),
                   ),
               ],
             ),
@@ -356,7 +386,8 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
                     child: _dateBox(
                         'From',
                         _fromDate != null
-                            ? DateFormat('d MMM yyyy').format(_fromDate!)
+                            ? DateFormat('d MMM yyyy')
+                            .format(_fromDate!)
                             : 'Select'),
                   ),
                 ),
@@ -389,7 +420,8 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
                 ('This Week', 'week'),
                 ('This Month', 'month'),
                 ('Last Month', 'lastmonth'),
-              ].map((f) => GestureDetector(
+              ]
+                  .map((f) => GestureDetector(
                 onTap: () {
                   _setQuickFilter(f.$2);
                   Navigator.pop(context);
@@ -400,12 +432,15 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
                   decoration: BoxDecoration(
                     color: AppTheme.surfaceLight,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTheme.cardBorder),
+                    border: Border.all(
+                        color: AppTheme.cardBorder),
                   ),
                   child: Text(f.$1,
-                      style: GoogleFonts.dmSans(color: Colors.white)),
+                      style: GoogleFonts.dmSans(
+                          color: Colors.white)),
                 ),
-              )).toList(),
+              ))
+                  .toList(),
             ),
             const SizedBox(height: 24),
           ],
@@ -426,8 +461,8 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label,
-              style:
-              GoogleFonts.dmSans(color: AppTheme.textMuted, fontSize: 11)),
+              style: GoogleFonts.dmSans(
+                  color: AppTheme.textMuted, fontSize: 11)),
           const SizedBox(height: 4),
           Text(value,
               style: GoogleFonts.dmSans(
@@ -458,10 +493,12 @@ class _BookingList extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.inbox_outlined, color: AppTheme.textMuted, size: 56),
+            const Icon(Icons.inbox_outlined,
+                color: AppTheme.textMuted, size: 56),
             const SizedBox(height: 12),
             Text('No bookings here',
-                style: GoogleFonts.dmSans(color: AppTheme.textMuted, fontSize: 16)),
+                style: GoogleFonts.dmSans(
+                    color: AppTheme.textMuted, fontSize: 16)),
           ],
         ),
       );
@@ -473,14 +510,15 @@ class _BookingList extends StatelessWidget {
         if (showStats) _BookingStatsSummary(bookings: bookings),
         ...bookings.map((b) => Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: _AdminBookingCard(booking: b, showActions: showActions),
+          child: _AdminBookingCard(
+              booking: b, showActions: showActions),
         )),
       ],
     );
   }
 }
 
-// ─── Stats Summary ─────────────────────────────────────────
+// ─── Stats Summary (with revenue) ─────────────────────────
 
 class _BookingStatsSummary extends StatelessWidget {
   final List<BookingModel> bookings;
@@ -490,10 +528,15 @@ class _BookingStatsSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final accepted = bookings.where((b) => b.isAccepted).length;
     final cancelled = bookings.where((b) => b.isCancelled).length;
-    final pending = bookings.where((b) => b.isPending).length;
     final totalPeople = bookings
         .where((b) => b.isAccepted)
         .fold(0, (sum, b) => sum + b.partySize);
+
+    // Revenue = sum of amountPaise for all paid bookings
+    final totalRevenuePaise = bookings
+        .where((b) => b.isPaid)
+        .fold(0, (sum, b) => sum + b.amountPaise);
+    final totalRevenue = totalRevenuePaise / 100.0;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -515,13 +558,60 @@ class _BookingStatsSummary extends StatelessWidget {
           Row(
             children: [
               _statBox('Total', '${bookings.length}', AppTheme.primary),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               _statBox('Confirmed', '$accepted', AppTheme.success),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               _statBox('Cancelled', '$cancelled', AppTheme.error),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               _statBox('Guests', '$totalPeople', AppTheme.warning),
             ],
+          ),
+          const SizedBox(height: 12),
+          // Revenue row spanning full width
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+                horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF22C55E).withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                  color: const Color(0xFF22C55E)
+                      .withValues(alpha: 0.25)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF22C55E)
+                        .withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.currency_rupee,
+                      color: Color(0xFF22C55E), size: 18),
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '₹${totalRevenue.toStringAsFixed(2)}',
+                      style: GoogleFonts.dmSans(
+                          color: const Color(0xFF22C55E),
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800),
+                    ),
+                    Text('Total Revenue (paid bookings)',
+                        style: GoogleFonts.dmSans(
+                            color: const Color(0xFF22C55E)
+                                .withValues(alpha: 0.7),
+                            fontSize: 11)),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -542,11 +632,12 @@ class _BookingStatsSummary extends StatelessWidget {
             Text(value,
                 style: GoogleFonts.dmSans(
                     color: color,
-                    fontSize: 20,
+                    fontSize: 18,
                     fontWeight: FontWeight.w800)),
             Text(label,
                 style: GoogleFonts.dmSans(
-                    color: color.withValues(alpha: 0.8), fontSize: 10)),
+                    color: color.withValues(alpha: 0.8),
+                    fontSize: 9)),
           ],
         ),
       ),
@@ -559,7 +650,8 @@ class _BookingStatsSummary extends StatelessWidget {
 class _AdminBookingCard extends StatelessWidget {
   final BookingModel booking;
   final bool showActions;
-  const _AdminBookingCard({required this.booking, this.showActions = false});
+  const _AdminBookingCard(
+      {required this.booking, this.showActions = false});
 
   @override
   Widget build(BuildContext context) {
@@ -580,7 +672,7 @@ class _AdminBookingCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header
+          // Header: customer name + status badge
           Row(
             children: [
               Expanded(
@@ -589,10 +681,12 @@ class _AdminBookingCard extends StatelessWidget {
                   children: [
                     Text(b.customerName,
                         style: GoogleFonts.dmSans(
-                            color: Colors.white, fontWeight: FontWeight.w700)),
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700)),
                     Text(b.customerEmail,
                         style: GoogleFonts.dmSans(
-                            color: AppTheme.textMuted, fontSize: 11)),
+                            color: AppTheme.textMuted,
+                            fontSize: 11)),
                   ],
                 ),
               ),
@@ -610,10 +704,13 @@ class _AdminBookingCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _row(Icons.table_restaurant_outlined, 'Table ${b.tableNumber}'),
+                    _row(Icons.table_restaurant_outlined,
+                        'Table ${b.tableNumber}'),
                     const SizedBox(height: 5),
-                    _row(Icons.calendar_today_outlined,
-                        DateFormat('d MMM yyyy').format(b.bookingDate)),
+                    _row(
+                        Icons.calendar_today_outlined,
+                        DateFormat('d MMM yyyy')
+                            .format(b.bookingDate)),
                   ],
                 ),
               ),
@@ -623,12 +720,88 @@ class _AdminBookingCard extends StatelessWidget {
                   children: [
                     _row(Icons.access_time_outlined, b.timeSlot),
                     const SizedBox(height: 5),
-                    _row(Icons.people_outline, '${b.partySize} guests'),
+                    _row(Icons.people_outline,
+                        '${b.partySize} guests'),
                   ],
                 ),
               ),
             ],
           ),
+
+          // ── Payment amount row ──────────────────────────
+          if (b.payment != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: b.payment!.isPaid
+                    ? AppTheme.success.withValues(alpha: 0.07)
+                    : b.payment!.isRefunded
+                    ? AppTheme.warning.withValues(alpha: 0.07)
+                    : AppTheme.surfaceLight,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: b.payment!.isPaid
+                      ? AppTheme.success.withValues(alpha: 0.25)
+                      : b.payment!.isRefunded
+                      ? AppTheme.warning.withValues(alpha: 0.25)
+                      : AppTheme.cardBorder,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    b.payment!.isRefunded
+                        ? Icons.undo
+                        : Icons.currency_rupee,
+                    size: 14,
+                    color: b.payment!.isPaid
+                        ? AppTheme.success
+                        : b.payment!.isRefunded
+                        ? AppTheme.warning
+                        : AppTheme.textMuted,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    b.payment!.amountFormatted,
+                    style: GoogleFonts.dmSans(
+                      color: b.payment!.isPaid
+                          ? AppTheme.success
+                          : b.payment!.isRefunded
+                          ? AppTheme.warning
+                          : AppTheme.textSecondary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    b.payment!.isPaid
+                        ? '• Paid'
+                        : b.payment!.isRefunded
+                        ? '• Refunded'
+                        : '• ${b.payment!.status}',
+                    style: GoogleFonts.dmSans(
+                        color: AppTheme.textMuted, fontSize: 11),
+                  ),
+                  const Spacer(),
+                  // Payment ID (shortened)
+                  if (b.payment!.paymentId.isNotEmpty)
+                    Text(
+                      b.payment!.paymentId.length > 12
+                          ? '${b.payment!.paymentId.substring(0, 12)}…'
+                          : b.payment!.paymentId,
+                      style: GoogleFonts.dmSans(
+                          color: AppTheme.textMuted,
+                          fontSize: 10,
+                          ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+
           if (b.specialRequests != null) ...[
             const SizedBox(height: 8),
             Container(
@@ -645,7 +818,8 @@ class _AdminBookingCard extends StatelessWidget {
                   Expanded(
                     child: Text(b.specialRequests!,
                         style: GoogleFonts.dmSans(
-                            color: AppTheme.textSecondary, fontSize: 12)),
+                            color: AppTheme.textSecondary,
+                            fontSize: 12)),
                   ),
                 ],
               ),
@@ -663,12 +837,14 @@ class _AdminBookingCard extends StatelessWidget {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppTheme.error,
                       side: const BorderSide(color: AppTheme.error),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding:
+                      const EdgeInsets.symmetric(vertical: 10),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10)),
                     ),
                     child: Text('Reject',
-                        style: GoogleFonts.dmSans(fontWeight: FontWeight.w600)),
+                        style: GoogleFonts.dmSans(
+                            fontWeight: FontWeight.w600)),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -677,12 +853,14 @@ class _AdminBookingCard extends StatelessWidget {
                     onPressed: () => _accept(context),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.success,
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding:
+                      const EdgeInsets.symmetric(vertical: 10),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10)),
                     ),
                     child: Text('Accept',
-                        style: GoogleFonts.dmSans(fontWeight: FontWeight.w600)),
+                        style: GoogleFonts.dmSans(
+                            fontWeight: FontWeight.w600)),
                   ),
                 ),
               ],

@@ -109,8 +109,25 @@ class _AddEditRestaurantScreenState extends State<AddEditRestaurantScreen> {
       return;
     }
 
-    final lat = double.tryParse(_latCtrl.text.trim());
-    final lng = double.tryParse(_lngCtrl.text.trim());
+    double? lat;
+    double? lng;
+
+    if (_addressCtrl.text.trim().isNotEmpty &&
+        (_latCtrl.text.isEmpty || _lngCtrl.text.isEmpty)) {
+
+      final location = await MapsService.getCoordinatesFromAddress(
+          _addressCtrl.text.trim());
+
+      if (location != null) {
+        _latCtrl.text = location.latitude.toString();
+        _lngCtrl.text = location.longitude.toString();
+      }
+    }
+
+    lat = double.tryParse(_latCtrl.text.trim());
+    lng = double.tryParse(_lngCtrl.text.trim());
+
+
 
     // Build Google Maps URL from coordinates if not manually set
     String? mapsUrl = _mapsUrlCtrl.text.trim().isNotEmpty
@@ -495,6 +512,43 @@ class _AddEditRestaurantScreenState extends State<AddEditRestaurantScreen> {
           const SizedBox(height: 16),
 
           // How to get coordinates hint
+
+
+          const SizedBox(height: 12),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () async {
+
+                if (_addressCtrl.text.trim().isEmpty) {
+                  _showSnack("Please enter address first");
+                  return;
+                }
+
+                final location =
+                await MapsService.getCoordinatesFromAddress(
+                    _addressCtrl.text.trim());
+
+                if (location == null) {
+                  _showSnack("Address not found");
+                  return;
+                }
+
+                setState(() {
+                  _latCtrl.text = location.latitude.toString();
+                  _lngCtrl.text = location.longitude.toString();
+                });
+
+                _showSnack("Coordinates loaded successfully");
+
+              },
+              icon: const Icon(Icons.location_searching),
+              label: const Text("Get Coordinates"),
+            ),
+          ),
+
+
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(

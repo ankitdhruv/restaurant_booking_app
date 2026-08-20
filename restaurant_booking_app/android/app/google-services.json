@@ -1,6 +1,7 @@
 {
   "project_info": {
     "project_number": "596728021329",
+    "firebase_url": "https://restaurant-booking-app-c6ee2-default-rtdb.firebaseio.com",
     "project_id": "restaurant-booking-app-c6ee2",
     "storage_bucket": "restaurant-booking-app-c6ee2.firebasestorage.app"
   },

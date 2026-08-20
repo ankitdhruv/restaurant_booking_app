@@ -5,9 +5,7 @@ import '../utils/app_constants.dart';
 class BookingService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // ─── REAL-TIME BOOKED SLOTS STREAM ────────────────────
-  // Streams booked time slots for a specific table+date in real time.
-  // Filters in Dart — no composite Firestore index needed.
+  // ─── REAL-TIME BOOKED SLOTS STREAM ────────────────────────────
   Stream<List<String>> streamBookedSlots({
     required String restaurantId,
     required String tableId,
@@ -26,6 +24,7 @@ class BookingService {
           .where((b) {
         final bDay = DateTime(
             b.bookingDate.year, b.bookingDate.month, b.bookingDate.day);
+        // Block slot for pending AND accepted AND paid
         return bDay == dayStart &&
             (b.status == AppConstants.bookingAccepted ||
                 b.status == AppConstants.bookingPending);
@@ -35,7 +34,9 @@ class BookingService {
     });
   }
 
-  // ─── CREATE BOOKING (auto-accept via transaction) ─────
+  // ─── CREATE BOOKING (status = pending until payment) ──────────
+  // Slot is reserved immediately so nobody else can grab it,
+  // but booking is only 'accepted' after payment succeeds.
   Future<BookingModel> createBooking(BookingModel booking) async {
     final ref = _firestore.collection(AppConstants.bookingsCollection).doc();
 
@@ -45,8 +46,8 @@ class BookingService {
       booking.bookingDate.day,
     );
 
-    // Firestore transaction: check conflict + write atomically
     await _firestore.runTransaction((txn) async {
+      // Conflict check — same table + date + slot already booked?
       final existing = await _firestore
           .collection(AppConstants.bookingsCollection)
           .where('restaurantId', isEqualTo: booking.restaurantId)
@@ -68,7 +69,7 @@ class BookingService {
             'This slot is already booked. Please choose another time.');
       }
 
-      // Auto-accept: status = accepted immediately so slot is blocked
+      // Write with status = pending (reserved, awaiting payment)
       final newBooking = BookingModel(
         id: ref.id,
         restaurantId: booking.restaurantId,
@@ -82,7 +83,7 @@ class BookingService {
         bookingDate: bookingDate,
         timeSlot: booking.timeSlot,
         partySize: booking.partySize,
-        status: AppConstants.bookingAccepted, // ← instantly blocked
+        status: AppConstants.bookingPending, // ← pending until paid
         specialRequests: booking.specialRequests,
         createdAt: DateTime.now(),
       );
@@ -94,9 +95,7 @@ class BookingService {
     return BookingModel.fromMap(saved.data()!, ref.id);
   }
 
-  // ─── CUSTOMER BOOKINGS STREAM ─────────────────────────
-  // No orderBy — avoids needing a composite Firestore index.
-  // Sorts client-side instead.
+  // ─── CUSTOMER BOOKINGS STREAM ──────────────────────────────────
   Stream<List<BookingModel>> getCustomerBookings(String customerId) {
     return _firestore
         .collection(AppConstants.bookingsCollection)
@@ -111,7 +110,7 @@ class BookingService {
     });
   }
 
-  // ─── RESTAURANT BOOKINGS STREAM (admin) ───────────────
+  // ─── RESTAURANT BOOKINGS STREAM (admin) ───────────────────────
   Stream<List<BookingModel>> getRestaurantBookings(String restaurantId) {
     return _firestore
         .collection(AppConstants.bookingsCollection)
@@ -126,7 +125,7 @@ class BookingService {
     });
   }
 
-  // ─── UPDATE STATUS ─────────────────────────────────────
+  // ─── UPDATE STATUS ─────────────────────────────────────────────
   Future<void> updateBookingStatus(String bookingId, String status) async {
     await _firestore
         .collection(AppConstants.bookingsCollection)

@@ -22,13 +22,22 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       final restaurantProvider = context.read<RestaurantProvider>();
+
       restaurantProvider.listenToRestaurants();
 
+      await restaurantProvider.getCurrentLocation();
+
+
+
       final auth = context.read<AuthProvider>();
+
       if (auth.user != null) {
-        context.read<BookingProvider>().listenToCustomerBookings(auth.user!.uid);
+        context
+            .read<BookingProvider>()
+            .listenToCustomerBookings(auth.user!.uid);
       }
     });
   }

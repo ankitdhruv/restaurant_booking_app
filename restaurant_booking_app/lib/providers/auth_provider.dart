@@ -126,6 +126,26 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ================= UPDATE PROFILE LOCALLY =================
+
+  void updateProfile({
+    required String name,
+    required String phone,
+  }) {
+
+    if (_user != null) {
+
+      _user = _user!.copyWith(
+        name: name,
+        phone: phone,
+      );
+
+      notifyListeners();
+
+    }
+
+  }
+
   String _getFirebaseError(String code) {
     switch (code) {
       case 'user-not-found':

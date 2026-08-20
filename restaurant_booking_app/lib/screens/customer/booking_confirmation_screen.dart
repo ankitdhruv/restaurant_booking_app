@@ -80,7 +80,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen>
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Your table has been reserved. See you soon!',
+                      'Your table has been reserved. The deposit amount will be adjusted against the final bill. See you soon!',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.dmSans(
                           color: AppTheme.textMuted, fontSize: 14),

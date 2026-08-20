@@ -8,6 +8,9 @@ import '../../utils/app_constants.dart';
 import '../../widgets/restaurant_card.dart';
 import '../../widgets/shimmer_loading.dart';
 import 'restaurant_detail_screen.dart';
+import 'package:geolocator/geolocator.dart';
+
+
 
 class RestaurantListScreen extends StatelessWidget {
   const RestaurantListScreen({super.key});
@@ -23,16 +26,81 @@ class RestaurantListScreen extends StatelessWidget {
             SliverToBoxAdapter(child: _buildSearchBar(context)),
             SliverToBoxAdapter(child: _buildCuisineFilter(context)),
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                child: Text(
-                  'Book for dinner tonight',
-                  style: GoogleFonts.dmSans(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              child: Consumer<RestaurantProvider>(
+                builder: (_, provider, __) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Book for dinner tonight',
+                          style: GoogleFonts.dmSans(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                icon: const Icon(Icons.restaurant, size: 18),
+                                label: const Text("All Restaurants"),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: !provider.nearbyOnly
+                                      ? AppTheme.primary
+                                      : AppTheme.surfaceLight,
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size.fromHeight(46),
+                                ),
+                                onPressed: () {
+                                  provider.toggleNearby(false);
+                                },
+                              ),
+                            ),
+
+                            const SizedBox(width: 12),
+
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                icon: const Icon(Icons.near_me, size: 18),
+                                label: const Text("Nearby"),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: provider.nearbyOnly
+                                      ? AppTheme.primary
+                                      : AppTheme.surfaceLight,
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size.fromHeight(46),
+                                ),
+                                onPressed: () async {
+                                  final ok =
+                                  await provider.getCurrentLocation();
+
+                                  if (ok) {
+                                    provider.toggleNearby(true);
+                                  } else {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            "Please enable location permission.",
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
             _buildRestaurantList(context),
@@ -222,19 +290,39 @@ class RestaurantListScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
-              (_, i) => Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: RestaurantCard(
-                  restaurant: restaurants[i],
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => RestaurantDetailScreen(
-                          restaurantId: restaurants[i].id),
+                  (_, i) {
+                final restaurant = restaurants[i];
+
+                double? distanceKm;
+
+                if (provider.currentPosition != null &&
+                    restaurant.latitude != null &&
+                    restaurant.longitude != null) {
+                  distanceKm = Geolocator.distanceBetween(
+                    provider.currentPosition!.latitude,
+                    provider.currentPosition!.longitude,
+                    restaurant.latitude!,
+                    restaurant.longitude!,
+                  ) /
+                      1000;
+                }
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: RestaurantCard(
+                    restaurant: restaurant,
+                    distanceKm: distanceKm,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RestaurantDetailScreen(
+                          restaurantId: restaurant.id,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
               childCount: restaurants.length,
             ),
           ),

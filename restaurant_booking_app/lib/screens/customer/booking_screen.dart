@@ -11,7 +11,8 @@ import '../../utils/app_theme.dart';
 import '../../widgets/app_button.dart';
 import 'booking_confirmation_screen.dart';
 import 'payment_screen.dart';
-import 'package:url_launcher/url_launcher.dart'; // 🔥 make sure this is added
+import 'package:url_launcher/url_launcher.dart';
+
 class BookingScreen extends StatefulWidget {
   final RestaurantModel restaurant;
   final List<TableModel> tables;
@@ -27,16 +28,26 @@ class BookingScreen extends StatefulWidget {
 }
 
 class _BookingScreenState extends State<BookingScreen> {
-  DateTime _selectedDate = DateTime.now();
+  // ── Booking window: today + next 2 days only ──────────
+  final DateTime _firstDay = DateTime(
+    DateTime.now().year,
+    DateTime.now().month,
+    DateTime.now().day,
+  );
+  late final DateTime _lastDay = _firstDay.add(const Duration(days: 2));
+
+  DateTime _selectedDate = DateTime(
+    DateTime.now().year,
+    DateTime.now().month,
+    DateTime.now().day,
+  );
   String? _selectedTimeSlot;
   TableModel? _selectedTable;
   int _partySize = 2;
   final _specialRequestsCtrl = TextEditingController();
 
-
   List<TableModel> get _filteredTables {
     int requiredCapacity;
-
     if (_partySize <= 2) {
       requiredCapacity = 2;
     } else if (_partySize <= 4) {
@@ -44,39 +55,17 @@ class _BookingScreenState extends State<BookingScreen> {
     } else {
       requiredCapacity = 6;
     }
-
     return widget.tables
         .where((t) => t.capacity == requiredCapacity)
         .toList();
   }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<BookingProvider>().resetSlots();
     });
-  }
-  Future<void> _callRestaurant(String phone) async {
-    try {
-      final cleanPhone = phone.replaceAll(RegExp(r'\s+'), '');
-      final formattedPhone =
-      cleanPhone.startsWith('+') ? cleanPhone : '+91$cleanPhone';
-
-      final Uri uri = Uri(scheme: 'tel', path: formattedPhone);
-
-      if (!await canLaunchUrl(uri)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Calling not supported on this device")),
-        );
-        return;
-      }
-
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Call failed")),
-      );
-    }
   }
 
   @override
@@ -85,16 +74,47 @@ class _BookingScreenState extends State<BookingScreen> {
     super.dispose();
   }
 
+  Future<void> _callRestaurant(String phone) async {
+    try {
+      final cleanPhone = phone.replaceAll(RegExp(r'\s+'), '');
+      final formattedPhone =
+      cleanPhone.startsWith('+') ? cleanPhone : '+91$cleanPhone';
+      final Uri uri = Uri(scheme: 'tel', path: formattedPhone);
+      if (!await canLaunchUrl(uri)) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+                content: Text('Calling not supported on this device')),
+          );
+        }
+        return;
+      }
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Call failed')),
+        );
+      }
+    }
+  }
+
   void _onDateChanged(DateTime day) {
+    // Guard: never allow a date outside the 3-day window
+    final normalized =
+    DateTime(day.year, day.month, day.day);
+    if (normalized.isBefore(_firstDay) || normalized.isAfter(_lastDay)) {
+      return;
+    }
     setState(() {
-      _selectedDate = day;
+      _selectedDate = normalized;
       _selectedTimeSlot = null;
     });
     if (_selectedTable != null) {
       context.read<BookingProvider>().listenToBookedSlots(
         restaurantId: widget.restaurant.id,
         tableId: _selectedTable!.id,
-        date: day,
+        date: normalized,
       );
     }
   }
@@ -121,17 +141,6 @@ class _BookingScreenState extends State<BookingScreen> {
       return;
     }
 
-    // 🔥 STEP 1: OPEN PAYMENT SCREEN FIRST
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PaymentScreen(
-          onPaymentDone: () {},
-        ),
-      ),
-    );
-
-    // 🔥 STEP 2: AFTER PAYMENT → CREATE BOOKING
     final user = context.read<AuthProvider>().user!;
 
     final booking = BookingModel(
@@ -147,7 +156,7 @@ class _BookingScreenState extends State<BookingScreen> {
       bookingDate: _selectedDate,
       timeSlot: _selectedTimeSlot!,
       partySize: _partySize,
-      status: 'accepted',
+      status: 'pending',
       specialRequests: _specialRequestsCtrl.text.trim().isEmpty
           ? null
           : _specialRequestsCtrl.text.trim(),
@@ -156,21 +165,32 @@ class _BookingScreenState extends State<BookingScreen> {
 
     final created =
     await context.read<BookingProvider>().createBooking(booking);
-
     if (!mounted) return;
 
-    if (created != null) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => BookingConfirmationScreen(booking: created),
-        ),
-      );
-    } else {
+    if (created == null) {
       final err = context.read<BookingProvider>().error;
       _showSnack(err ?? 'Booking failed. Please try again.');
+      return;
     }
-  }
 
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PaymentScreen(
+          booking: created,
+          onPaymentSuccess: () {
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(
+                builder: (_) => BookingConfirmationScreen(
+                  booking: created.copyWith(status: 'accepted'),
+                ),
+              ),
+                  (route) => route.isFirst,
+            );
+          },
+        ),
+      ),
+    );
+  }
 
   void _showSnack(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -218,7 +238,7 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-  // ── Restaurant Header ──────────────────────────────────
+  // ── Restaurant Header ────────────────────────────────────
   Widget _buildRestaurantHeader() {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -246,23 +266,17 @@ class _BookingScreenState extends State<BookingScreen> {
                 Text(
                   widget.restaurant.name,
                   style: GoogleFonts.dmSans(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
+                      color: Colors.white, fontWeight: FontWeight.w700),
                 ),
-
                 Text(
                   widget.restaurant.address,
                   style: GoogleFonts.dmSans(
-                    color: AppTheme.textMuted,
-                    fontSize: 12,
-                  ),
+                      color: AppTheme.textMuted, fontSize: 12),
                 ),
-
-                // 🔥 ADD THIS (CALL FEATURE)
                 if (widget.restaurant.phone != null)
                   GestureDetector(
-                    onTap: () => _callRestaurant(widget.restaurant.phone!),
+                    onTap: () =>
+                        _callRestaurant(widget.restaurant.phone!),
                     child: Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Row(
@@ -290,8 +304,7 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-
-  // ── Party Size ─────────────────────────────────────────
+  // ── Party Size ───────────────────────────────────────────
   Widget _buildPartySizeSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,11 +324,10 @@ class _BookingScreenState extends State<BookingScreen> {
                 onTap: () {
                   setState(() {
                     _partySize = size;
-
-                    // 🔥 RESET TABLE IF INVALID
                     if (_selectedTable != null) {
                       final validTables = _filteredTables;
-                      if (!validTables.any((t) => t.id == _selectedTable!.id)) {
+                      if (!validTables
+                          .any((t) => t.id == _selectedTable!.id)) {
                         _selectedTable = null;
                         _selectedTimeSlot = null;
                       }
@@ -327,20 +339,23 @@ class _BookingScreenState extends State<BookingScreen> {
                   width: 52,
                   height: 52,
                   decoration: BoxDecoration(
-                    color: selected ? AppTheme.primary : AppTheme.surfaceLight,
+                    color: selected
+                        ? AppTheme.primary
+                        : AppTheme.surfaceLight,
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color:
-                      selected ? AppTheme.primary : AppTheme.cardBorder,
-                    ),
+                        color: selected
+                            ? AppTheme.primary
+                            : AppTheme.cardBorder),
                   ),
                   child: Center(
                     child: Text(
                       '$size',
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
-                        fontWeight:
-                        selected ? FontWeight.w700 : FontWeight.w400,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w400,
                         fontSize: 16,
                       ),
                     ),
@@ -354,16 +369,14 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-  // ── Table Selection ────────────────────────────────────
+  // ── Table Selection ──────────────────────────────────────
   Widget _buildTableSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionTitle('Select Table'),
         const SizedBox(height: 12),
-
         ...widget.tables.map((t) {
-          // 🔥 REQUIRED CAPACITY LOGIC
           int requiredCapacity;
           if (_partySize <= 2) {
             requiredCapacity = 2;
@@ -372,26 +385,15 @@ class _BookingScreenState extends State<BookingScreen> {
           } else {
             requiredCapacity = 6;
           }
-
           final isValid = t.capacity == requiredCapacity;
           final selected = _selectedTable?.id == t.id;
 
           return IgnorePointer(
-            ignoring: !isValid, // ❌ COMPLETELY BLOCK TOUCH
+            ignoring: !isValid,
             child: GestureDetector(
               onTap: () {
-                if (!isValid) return; // 🔥 DOUBLE SAFETY
-
-                setState(() {
-                  _selectedTable = t;
-                  _selectedTimeSlot = null;
-                });
-
-                context.read<BookingProvider>().listenToBookedSlots(
-                  restaurantId: widget.restaurant.id,
-                  tableId: t.id,
-                  date: _selectedDate,
-                );
+                if (!isValid) return;
+                _onTableSelected(t);
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
@@ -410,19 +412,18 @@ class _BookingScreenState extends State<BookingScreen> {
                   ),
                 ),
                 child: Opacity(
-                  opacity: isValid ? 1 : 0.35, // 🔥 CLEARLY DISABLED LOOK
+                  opacity: isValid ? 1 : 0.35,
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.table_restaurant,
-                        color: selected
-                            ? AppTheme.primary
-                            : AppTheme.textMuted,
-                      ),
+                      Icon(Icons.table_restaurant,
+                          color: selected
+                              ? AppTheme.primary
+                              : AppTheme.textMuted),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment:
+                          CrossAxisAlignment.start,
                           children: [
                             Text(
                               'Table ${t.tableNumber}',
@@ -436,9 +437,8 @@ class _BookingScreenState extends State<BookingScreen> {
                             Text(
                               '${t.tableType} • ${t.capacity} seats',
                               style: GoogleFonts.dmSans(
-                                color: AppTheme.textMuted,
-                                fontSize: 12,
-                              ),
+                                  color: AppTheme.textMuted,
+                                  fontSize: 12),
                             ),
                           ],
                         ),
@@ -457,67 +457,121 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-
-
-
-  // ── Date Picker ────────────────────────────────────────
+  // ── Date Section (TODAY + 2 DAYS ONLY) ──────────────────
   Widget _buildDateSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionTitle('Select Date'),
+        // Title + availability badge
+        Row(
+          children: [
+            _sectionTitle('Select Date'),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppTheme.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                    color: AppTheme.primary.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.event_available,
+                      color: AppTheme.primary, size: 13),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Today & next 2 days',
+                    style: GoogleFonts.dmSans(
+                        color: AppTheme.primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
-        Container(
-          decoration: BoxDecoration(
-            color: AppTheme.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.cardBorder),
-          ),
-          child: TableCalendar(
-            firstDay: DateTime.now(),
-            lastDay: DateTime.now().add(const Duration(days: 90)),
-            focusedDay: _selectedDate,
-            selectedDayPredicate: (d) => isSameDay(d, _selectedDate),
-            onDaySelected: (selected, _) => _onDateChanged(selected),
-            calendarStyle: CalendarStyle(
-              todayDecoration: BoxDecoration(
-                color: AppTheme.primary.withValues(alpha: 0.3),
-                shape: BoxShape.circle,
+
+        // 3-day picker strip (simpler and clearer than a full calendar)
+        Row(
+          children: List.generate(3, (i) {
+            final date = _firstDay.add(Duration(days: i));
+            final isSelected = isSameDay(date, _selectedDate);
+            final dayLabels = ['Today', 'Tomorrow', 'Day After'];
+            return Expanded(
+              child: GestureDetector(
+                onTap: () => _onDateChanged(date),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: EdgeInsets.only(right: i < 2 ? 10 : 0),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppTheme.primary
+                        : AppTheme.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isSelected
+                          ? AppTheme.primary
+                          : AppTheme.cardBorder,
+                      width: isSelected ? 2 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        dayLabels[i],
+                        style: GoogleFonts.dmSans(
+                          color: isSelected
+                              ? Colors.white
+                              : AppTheme.textMuted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${date.day}',
+                        style: GoogleFonts.dmSans(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _monthAbbr(date.month),
+                        style: GoogleFonts.dmSans(
+                          color: isSelected
+                              ? Colors.white70
+                              : AppTheme.textMuted,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              selectedDecoration: const BoxDecoration(
-                color: AppTheme.primary,
-                shape: BoxShape.circle,
-              ),
-              defaultTextStyle: GoogleFonts.dmSans(color: Colors.white),
-              weekendTextStyle:
-              GoogleFonts.dmSans(color: AppTheme.textSecondary),
-              outsideTextStyle: GoogleFonts.dmSans(color: AppTheme.textMuted),
-              disabledTextStyle: GoogleFonts.dmSans(
-                  color: AppTheme.textMuted.withValues(alpha: 0.3)),
-            ),
-            headerStyle: HeaderStyle(
-              formatButtonVisible: false,
-              titleCentered: true,
-              titleTextStyle: GoogleFonts.dmSans(
-                  color: Colors.white, fontWeight: FontWeight.w700),
-              leftChevronIcon:
-              const Icon(Icons.chevron_left, color: Colors.white),
-              rightChevronIcon:
-              const Icon(Icons.chevron_right, color: Colors.white),
-            ),
-            daysOfWeekStyle: DaysOfWeekStyle(
-              weekdayStyle:
-              GoogleFonts.dmSans(color: AppTheme.textMuted, fontSize: 12),
-              weekendStyle:
-              GoogleFonts.dmSans(color: AppTheme.textMuted, fontSize: 12),
-            ),
-          ),
+            );
+          }),
         ),
       ],
     );
   }
 
-  // ── Time Slots (real-time stream) ──────────────────────
+  String _monthAbbr(int month) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    return months[month - 1];
+  }
+
+  // ── Time Slots ───────────────────────────────────────────
   Widget _buildTimeSlotsSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -546,11 +600,10 @@ class _BookingScreenState extends State<BookingScreen> {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      'Live',
-                      style: GoogleFonts.dmSans(
-                          color: AppTheme.success, fontSize: 11),
-                    ),
+                    Text('Live',
+                        style: GoogleFonts.dmSans(
+                            color: AppTheme.success,
+                            fontSize: 11)),
                   ],
                 ),
               ),
@@ -560,7 +613,8 @@ class _BookingScreenState extends State<BookingScreen> {
         if (_selectedTable == null)
           Text(
             'Select a table above to see available slots',
-            style: GoogleFonts.dmSans(color: AppTheme.textMuted, fontSize: 13),
+            style: GoogleFonts.dmSans(
+                color: AppTheme.textMuted, fontSize: 13),
           )
         else
           Consumer<BookingProvider>(
@@ -581,7 +635,8 @@ class _BookingScreenState extends State<BookingScreen> {
                   return GestureDetector(
                     onTap: booked
                         ? null
-                        : () => setState(() => _selectedTimeSlot = slot),
+                        : () =>
+                        setState(() => _selectedTimeSlot = slot),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       padding: const EdgeInsets.symmetric(
@@ -595,7 +650,8 @@ class _BookingScreenState extends State<BookingScreen> {
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
                           color: booked
-                              ? AppTheme.cardBorder.withValues(alpha: 0.3)
+                              ? AppTheme.cardBorder
+                              .withValues(alpha: 0.3)
                               : selected
                               ? AppTheme.primary
                               : AppTheme.cardBorder,
@@ -607,25 +663,25 @@ class _BookingScreenState extends State<BookingScreen> {
                           if (booked)
                             Padding(
                               padding: const EdgeInsets.only(right: 5),
-                              child: Icon(
-                                Icons.block,
-                                size: 12,
-                                color:
-                                AppTheme.textMuted.withValues(alpha: 0.4),
-                              ),
+                              child: Icon(Icons.block,
+                                  size: 12,
+                                  color: AppTheme.textMuted
+                                      .withValues(alpha: 0.4)),
                             ),
                           Text(
                             slot,
                             style: GoogleFonts.dmSans(
                               color: booked
-                                  ? AppTheme.textMuted.withValues(alpha: 0.4)
+                                  ? AppTheme.textMuted
+                                  .withValues(alpha: 0.4)
                                   : Colors.white,
                               fontWeight: selected
                                   ? FontWeight.w700
                                   : FontWeight.w400,
                               fontSize: 13,
-                              decoration:
-                              booked ? TextDecoration.lineThrough : null,
+                              decoration: booked
+                                  ? TextDecoration.lineThrough
+                                  : null,
                             ),
                           ),
                         ],
@@ -640,7 +696,7 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-  // ── Special Requests ───────────────────────────────────
+  // ── Special Requests ────────────────────────────────────
   Widget _buildSpecialRequestsSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -666,7 +722,8 @@ class _BookingScreenState extends State<BookingScreen> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppTheme.primary, width: 2),
+              borderSide: const BorderSide(
+                  color: AppTheme.primary, width: 2),
             ),
           ),
         ),
@@ -674,7 +731,7 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-  // ── Confirm Button ─────────────────────────────────────
+  // ── Confirm Button ──────────────────────────────────────
   Widget _buildConfirmButton() {
     return Consumer<BookingProvider>(
       builder: (_, bp, __) => AppButton(

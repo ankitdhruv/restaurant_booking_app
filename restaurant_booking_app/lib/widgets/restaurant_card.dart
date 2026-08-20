@@ -7,9 +7,15 @@ import '../utils/app_theme.dart';
 
 class RestaurantCard extends StatelessWidget {
   final RestaurantModel restaurant;
+  final double? distanceKm;
   final VoidCallback? onTap;
 
-  const RestaurantCard({super.key, required this.restaurant, this.onTap});
+  const RestaurantCard({
+    super.key,
+    required this.restaurant,
+    this.distanceKm,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +118,27 @@ class RestaurantCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  if (distanceKm != null) ...[
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.near_me,
+                          size: 14,
+                          color: Colors.green,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${distanceKm!.toStringAsFixed(1)} km away',
+                          style: GoogleFonts.dmSans(
+                            color: Colors.green,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
 
                   // Address row + Maps button
                   Row(

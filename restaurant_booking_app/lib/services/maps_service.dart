@@ -1,8 +1,30 @@
 import 'package:url_launcher/url_launcher.dart';
-
+import 'package:geocoding/geocoding.dart' as geo;
 class MapsService {
   /// Opens Google Maps navigation to the given coordinates.
   /// Falls back to a search by address if no coordinates available.
+
+
+
+
+  static Future<geo.Location?> getCoordinatesFromAddress(
+      String address) async {
+    try {
+      final geocoding = geo.Geocoding();
+
+      final List<geo.Location> locations =
+      await geocoding.locationFromAddress(address);
+
+      if (locations.isEmpty) return null;
+
+      return locations.first;
+    } catch (e) {
+      print("Geocoding Error: $e");
+      return null;
+    }
+  }
+
+
   static Future<void> openLocation({
     double? latitude,
     double? longitude,
